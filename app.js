@@ -4229,9 +4229,12 @@ window.renderPharmacy = async function (pharmId, subView = 'all') {
                     return { pharmacy_id: pharmId, medicine_id: medId, qty: Math.max(0, currentTotal - totalToDispense) };
                 });
 
-                const idsToDelete = (allFreshRows || []).map(r => r.id);
-                if (idsToDelete.length > 0) await _supabase.from('pharmacy_stock').delete().in('id', idsToDelete);
-                await _supabase.from('pharmacy_stock').insert(stockInserts);
+                // Mise à jour atomique (une seule requête) : la contrainte UNIQUE(pharmacy_id, medicine_id)
+                // garantit une ligne par médicament. L'ancien "delete puis insert" pouvait faire disparaître
+                // la ligne si l'insert échouait (erreur non vérifiée).
+                const { error: stockErr } = await _supabase.from('pharmacy_stock')
+                    .upsert(stockInserts, { onConflict: 'pharmacy_id,medicine_id' });
+                if (stockErr) throw stockErr;
 
                 if (p && p.stock) {
                     items.forEach(item => {
@@ -4780,9 +4783,15 @@ window.editPharmacyStockQty = async function (pharmId, medId, currentQty) {
 };
 
 window.deleteFromPharmacyStock = async function (pharmId, medId) {
+    // Afficher le nom et la quantité concernés pour éviter une suppression par erreur
+    const ph = state.pharmacies[pharmId];
+    const med = ph && ph.stock ? ph.stock.find(m => m.id === medId) : null;
+    const medInfo = med ? `\n\n${med.name}${med.batch ? ' [' + med.batch + ']' : ''} — ${med.qty}` : '';
     const confirm = await window.showCustomDialog({
         title: "Suppression",
-        msg: currentLang === 'ar' ? "هل أنت متأكد من حذف هذا الدواء من مخزون هذه الصيدلية؟" : "Supprimer ce médicament du stock de cette pharmacie ?",
+        msg: (currentLang === 'ar'
+            ? "هل أنت متأكد من حذف هذا الدواء من مخزون هذه الصيدلية؟ ستُحذف الكمية المتبقية نهائياً."
+            : "Supprimer ce médicament du stock de cette pharmacie ? La quantité restante sera définitivement supprimée.") + medInfo,
         type: 'confirm',
         icon: 'fa-trash-can'
     });
