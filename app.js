@@ -4513,6 +4513,7 @@ window.deleteMedicine = async function (id) {
 window.openAddMedModal = async function () {
     document.getElementById('add-medicine-form').removeAttribute('data-edit-id');
     document.getElementById('add-medicine-form').reset();
+    document.getElementById('med-qty').min = '1'; // ajout : quantité reçue ≥ 1
     const { data: meds } = await _supabase.rpc('get_all_medicines');
     const seen = new Set();
     const dl = document.getElementById('med-names-datalist');
@@ -4531,6 +4532,7 @@ window.editMedicine = async function (id) {
 
     document.getElementById('med-name').value = med.name;
     document.getElementById('med-batch').value = med.batch;
+    document.getElementById('med-qty').min = '0'; // modification : un lot épuisé (qty 0) doit rester modifiable
     document.getElementById('med-qty').value = med.qty;
     document.getElementById('med-entry').value = (med.entry_date || '').split('T')[0];
 
