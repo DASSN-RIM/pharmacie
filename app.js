@@ -1794,7 +1794,8 @@ window.renderView = async function (viewName) {
             });
             p.total = total;
 
-            const currentMeds = meds.map(m => ({
+            // Sécurité : aucun lot périmé dans le stock central (même pendant une recherche) — ils sont dans « Périmés »
+            const currentMeds = meds.filter(m => !(m.expiry_date && m.expiry_date < todayIso)).map(m => ({
                 id: m.id, name: m.name, batch: m.batch, qty: m.qty, price: m.price || 0,
                 entryDate: m.entry_date || '-', expiry: m.expiry_date || '-'
             }));
@@ -3579,7 +3580,13 @@ window.renderPharmacy = async function (pharmId, subView = 'all') {
     }));
 
     // 2. Filter out orphans and apply search locally
-    let filteredStock = (allStockData || []).filter(ps => ps.medicines != null);
+    // Les lots périmés ne s'affichent pas dans « Stock actuel » (ni dans sa recherche) :
+    // ils restent visibles uniquement dans l'onglet « Périmés » (calculé plus bas depuis allStockData).
+    const _todayStock = new Date().toISOString().split('T')[0];
+    let filteredStock = (allStockData || []).filter(ps =>
+        ps.medicines != null &&
+        !(ps.medicines.expiry_date && ps.medicines.expiry_date < _todayStock)
+    );
 
     const searchLow = (pStockState.search || '').toLowerCase().trim();
     if (searchLow) {
